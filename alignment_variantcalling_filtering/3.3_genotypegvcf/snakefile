@@ -1,0 +1,124 @@
+## Genotype and Filter ##
+
+NUM=("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14")
+
+rule all:
+	input: 
+		snps=expand("../../4.FILTER/filter1/chr{num}_snps.GATK.vcf.gz", num=NUM),
+		indels=expand("chr{num}_indels_filtered.vcf.gz", num=NUM)
+ 
+rule genotype:
+	input:
+		"../3.2_genomicsdbimport/{num}"
+	output:
+		"chr{num}.vcf.gz"
+	params:
+		ref="GCA_013496395.1_ASM1349639v1_genomic.fna",
+		temp=directory("TEMP")
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+        gatk --java-options "-Xmx50G -XX:ConcGCThreads=1 -XX:ParallelGCThreads=1" GenotypeGVCFs \
+                -R {params.ref} \
+                -V gendb://{input} \
+                -O {output} \
+				--genomicsdb-shared-posixfs-optimizations true \
+				--max-alternate-alleles 10 \
+                --tmp-dir {params.temp}
+		"""
+
+rule select_snps:
+	input:
+		"chr{num}.vcf.gz"
+	output:
+		"chr{num}_snps.vcf.gz"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+        gatk --java-options "-Xmx8G -XX:ConcGCThreads=1 -XX:ParallelGCThreads=1" SelectVariants \
+			-V {input} \
+			-select-type SNP \
+			-O {output}
+		"""
+
+rule select_indels:
+	input:
+		"chr{num}.vcf.gz"
+	output:
+		"chr{num}_indels.vcf.gz"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+        gatk --java-options "-Xmx8G -XX:ConcGCThreads=1 -XX:ParallelGCThreads=1" SelectVariants \
+			-V {input} \
+			-select-type INDEL \
+			-select-type MIXED \
+			-O {output}
+		"""
+
+rule hardfilter_snps:
+	input:
+		"chr{num}_snps.vcf.gz"
+	output:
+		"chr{num}_snps_filtered.vcf.gz"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+        gatk --java-options "-Xmx8G -XX:ConcGCThreads=1 -XX:ParallelGCThreads=1" VariantFiltration \
+			-V {input} \
+			-filter "QD < 2.0" --filter-name "QD2" \
+			-filter "QUAL < 30.0" --filter-name "QUAL30" \
+			-filter "SOR > 3.0" --filter-name "SOR3" \
+			-filter "FS > 60.0" --filter-name "FS60" \
+			-filter "MQ < 40.0" --filter-name "MQ40" \
+			-filter "MQRankSum < -12.5" --filter-name "MQRankSum-12.5" \
+			-filter "ReadPosRankSum < -8.0" --filter-name "ReadPosRankSum-8" \
+			-O {output}
+		"""
+
+rule hardfilter_indels:
+	input:
+		"chr{num}_indels.vcf.gz"
+	output:
+		"chr{num}_indels_filtered.vcf.gz"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+        gatk --java-options "-Xmx8G -XX:ConcGCThreads=1 -XX:ParallelGCThreads=1" VariantFiltration \
+			-V {input} \
+			-filter "QD < 2.0" --filter-name "QD2" \
+			-filter "QUAL < 30.0" --filter-name "QUAL30" \
+			-filter "FS > 200.0" --filter-name "FS200" \
+			-filter "ReadPosRankSum < -20.0" --filter-name "ReadPosRankSum-20" \
+			-O {output}
+		"""
+
+rule remove_soft_filter:
+	input:
+		"chr{num}_snps_filtered.vcf.gz"
+	output:
+		"../../4.FILTER/filter1/chr{num}_snps.GATK.vcf.gz"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+		bcftools view -i 'FILTER="PASS"' {input} -O z > {output}
+		tabix -p vcf {output}
+		"""

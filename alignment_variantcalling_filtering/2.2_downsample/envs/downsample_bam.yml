@@ -1,0 +1,6 @@
+channels:
+- bioconda
+- conda-forge
+dependencies:
+- samtools=1.10
+- qualimap=2.2.2d

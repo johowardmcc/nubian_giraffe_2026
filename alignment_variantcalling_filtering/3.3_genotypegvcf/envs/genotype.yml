@@ -1,0 +1,8 @@
+channels:
+- bioconda
+- conda-forge
+dependencies:
+- samtools=1.10
+- bcftools=1.15.1
+- vcftools=0.1.16
+- gatk4=4.0.5.1

@@ -1,0 +1,87 @@
+## Downsample ##
+
+# List samples to be downsampled
+SAMPLES=("ETH1", "ETH2", "ETH3", "GF095", "GF105", "GF187", "GF206", "GF211", "GF221", "GF277", "GF292", "GNP01", "GNP04", "GNP05", "MF06", "MF22", "MF24", "Niger02", "Niger03", "Niger06", "Niger07", "Niger12", "SNR2", "WA720", "WA733", "WA746", "WA806", "WA808", "ZAK01", "ZAK02", "ZAK03", "ZAK04", "ZAK07", "ZNP01")
+
+# Corresponding downsample proportion for 10x coverage
+PROPS=("0.55", "0.55", "0.54", "0.38", "0.48", "0.40", "0.76", "0.73", "0.70", "0.78", "0.74", "0.56", "0.51", "0.46", "0.62", "0.35", "0.40", "0.62", "0.63", "0.60", "0.67", "0.67", "0.54", "0.47", "0.63", "0.75", "0.49", "0.55", "0.62", "0.68", "0.62", "0.60", "0.61", "0.48")
+
+# Combine info and print
+sample_dict=dict(zip(SAMPLES,PROPS))
+print("props are: ", PROPS)
+print("samples are: ", SAMPLES)
+
+# Define samples
+sample_to_ref = {}
+with open("sample_list_downsample.txt") as f:
+    for line in f:
+        line = line.strip().split("\t")
+        sample_to_ref[line[0]] = line[1]
+
+# Desired outputs for this workflow
+rule all:
+	input: 
+		index=expand("../{sample}_downsample.bam.bai", sample=SAMPLES),
+		flagstat=expand("{sample}_downsample.flagstat", sample=SAMPLES),
+		qualimap=expand("{sample}/qualimapReport.html", sample=SAMPLES)
+
+rule downsample:
+	input:
+		"../{sample}.bam"
+	output:
+		"../{sample}_downsample.bam"
+	params:
+		prop=lambda wildcards: expand('{prop}', prop=sample_to_ref[wildcards.sample])
+	threads:
+		4
+	conda:
+		"envs/downsample_bam.yml"
+	shell:
+		"""
+		samtools view --threads {threads} -s {params.prop} -b {input} > {output}
+		"""
+
+rule index:
+	input:
+		"../{sample}_downsample.bam"
+	output:
+		"../{sample}_downsample.bam.bai"
+	conda:
+		"envs/downsample_bam.yml"
+	threads:
+		4
+	shell:
+		"""
+		samtools index -@ {threads} {input}
+		"""
+
+rule flagstat:
+	input:
+		"../{sample}_downsample.bam"
+	output:
+		"{sample}_downsample.flagstat"
+	conda:
+		"envs/downsample_bam.yml"
+	threads:
+		2
+	shell:
+		"""
+		samtools flagstat --threads {threads} {input} > {output}
+		"""
+		
+rule qualimap:
+	input:
+		"../{sample}_downsample.bam"
+	output:
+		"{sample}/qualimapReport.html"
+	params:
+		outdir=directory("{sample}")
+	conda:
+		"envs/downsample_bam.yml"
+	threads:
+		2
+	shell:
+		"""
+		unset DISPLAY
+		qualimap bamqc --java-mem-size=8G -nt {threads} -bam {input} -c -outdir {params.outdir}
+		"""

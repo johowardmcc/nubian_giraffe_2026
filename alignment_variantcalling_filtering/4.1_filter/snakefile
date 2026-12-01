@@ -1,0 +1,98 @@
+## Additional filtering ##
+
+NUM=("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14")
+
+rule all:
+	input: 
+		"gir_snps_all.vcf.gz"
+ 
+rule filter2:
+	input:
+		"filter1/chr{num}_snps.GATK.vcf.gz"
+	output:
+		"filter2/chr{num}_filter2.vcf.gz"
+	params:
+		lmiss="1",
+		qual="30",
+		mindp="3.762294",
+		maxdp="13.60261"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+		vcftools --gzvcf {input} \
+			--max-missing {params.lmiss} \
+			--minQ {params.qual} \
+			--min-meanDP {params.mindp} \
+			--max-meanDP {params.maxdp} \
+			--recode --stdout | bgzip -c > {output}
+		"""
+
+rule filter3:
+	input:
+		"filter2/chr{num}_filter2.vcf.gz"
+	output:
+		"filter3/chr{num}_filter3.vcf.gz"
+	params:
+		mac="1"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+		vcftools --gzvcf {input} \
+			--mac {params.mac} \
+			--recode --stdout | bgzip -c > {output}
+		"""
+
+rule concat:
+	input:
+		expand("filter3/chr{num}_filter3.vcf.gz", num=NUM)
+	output:
+		temp("gir_snps_concat.vcf.gz")
+	params:
+		files="concat_file_list.txt"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+		find filter3/ -type f | sort -V > {params.files}
+		bcftools concat --file-list {params.files} -O z -o {output}
+		"""
+
+rule rename_samples:
+	input:
+		"gir_snps_concat.vcf.gz"
+	output:
+		temp("gir_snps_concat_renamesamples.vcf.gz")
+	params:
+		files="rename_samples.txt"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+		bcftools reheader --samples {params.files} -o {output} {input}
+		"""
+		
+rule rename_chrs:
+	input:
+		"gir_snps_concat_renamesamples.vcf.gz"
+	output:
+		"gir_snps_all.vcf.gz"
+	params:
+		files="rename_chrs.txt"
+	conda:
+		"envs/genotype.yml"
+	threads:
+		1
+	shell:
+		"""
+		bcftools annotate --rename-chrs {params.files} -O z -o {output} {input}
+		"""

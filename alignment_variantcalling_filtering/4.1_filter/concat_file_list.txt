@@ -1,0 +1,14 @@
+filter3/chr1_filter3.vcf.gz
+filter3/chr2_filter3.vcf.gz
+filter3/chr3_filter3.vcf.gz
+filter3/chr4_filter3.vcf.gz
+filter3/chr5_filter3.vcf.gz
+filter3/chr6_filter3.vcf.gz
+filter3/chr7_filter3.vcf.gz
+filter3/chr8_filter3.vcf.gz
+filter3/chr9_filter3.vcf.gz
+filter3/chr10_filter3.vcf.gz
+filter3/chr11_filter3.vcf.gz
+filter3/chr12_filter3.vcf.gz
+filter3/chr13_filter3.vcf.gz
+filter3/chr14_filter3.vcf.gz
