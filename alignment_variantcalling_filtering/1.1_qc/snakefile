@@ -1,0 +1,84 @@
+# GIR WGS trim
+
+configfile:"config.yml"
+
+rule all:
+	input:
+		"fastqc/multiqc_report.html",
+		"fastqc_trim/multiqc_report.html"
+
+rule raw_qc:
+	input:
+		r1="../0_raw_data/{sample}_1.fq.gz",
+		r2="../0_raw_data/{sample}_2.fq.gz"
+	output:
+		temp("fastqc/{sample}_1_fastqc.zip"),
+		temp("fastqc/{sample}_1_fastqc.html"),
+		temp("fastqc/{sample}_2_fastqc.zip"),
+		temp("fastqc/{sample}_2_fastqc.html")
+	threads:
+		1
+	conda:
+		"envs/wgs_qc.yml"
+	shell:
+		"""
+		fastqc {input.r1} --outdir=fastqc/
+		fastqc {input.r2} --outdir=fastqc/
+		"""	
+		
+rule raw_multiqc:
+	input:
+		expand("fastqc/{sample}_{read}_fastqc{ext}", sample=config["samples"], read=[1, 2], ext=[".zip",".html"])
+	output:
+		"fastqc/multiqc_report.html"
+	threads:
+		1
+	conda:
+		"envs/wgs_qc.yml"
+	shell:
+		"multiqc fastqc --outdir fastqc/"
+
+rule trim:
+	input:
+		r1="../0_raw_data/{sample}_1.fq.gz",
+		r2="../0_raw_data/{sample}_2.fq.gz",
+	output:
+		p1="trim_out/{sample}_trimmed_1P.fq.gz",
+		u1="trim_out/{sample}_trimmed_1U.fq.gz",
+		p2="trim_out/{sample}_trimmed_2P.fq.gz",
+		u2="trim_out/{sample}_trimmed_2U.fq.gz",
+		log="trim_out/{sample}.trim.log"
+	threads: 2
+	conda:
+		"envs/wgs_qc.yml"
+	shell:
+		"trimmomatic PE -threads {threads} -phred33 -trimlog {output.log} {input.r1} {input.r2} {output.p1} {output.u1} {output.p2} {output.u2} ILLUMINACLIP:adaptor_file.fa:2:30:10 HEADCROP:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:20 MINLEN:50 &> trim_out/{sample}.log"
+
+rule trim_qc:
+	input:
+		p1="trim_out/{sample}_trimmed_1P.fq.gz",
+		p2="trim_out/{sample}_trimmed_2P.fq.gz"
+	output:
+		temp("fastqc_trim/{sample}_trimmed_1P_fastqc.zip"),
+		temp("fastqc_trim/{sample}_trimmed_1P_fastqc.html"),
+		temp("fastqc_trim/{sample}_trimmed_2P_fastqc.zip"),
+		temp("fastqc_trim/{sample}_trimmed_2P_fastqc.html")
+	threads: 1
+	conda:
+		"envs/wgs_qc.yml"
+	shell:
+		"""
+		fastqc {input.p1} --outdir=fastqc_trim
+		fastqc {input.p2} --outdir=fastqc_trim
+		"""
+		
+rule trim_multiqc:
+	input:
+		expand("fastqc_trim/{sample}_trimmed_{read}P_fastqc{ext}", sample=config["samples"], read=[1, 2], ext=[".zip",".html"])
+	output:
+		"fastqc_trim/multiqc_report.html"
+	threads: 1
+	conda:
+		"envs/wgs_qc.yml"
+	shell:
+		"multiqc fastqc_trim --outdir fastqc_trim/"
